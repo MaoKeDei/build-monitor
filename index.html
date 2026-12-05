@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>竹络 · 构建看板</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' font-size='78'>🎋</text></svg>" />
+<link rel="stylesheet" href="https://fastly.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
+<style>
+  :root {
+    --bg: #f7f8f7;
+    --paper: #ffffff;
+    --ink: #1e2422;
+    --sub: #6f7874;
+    --line: #e5e8e6;
+    --hair: #eef0ef;
+    --green: #2f7d5c;
+    --green-soft: #ecf4f0;
+    --amber: #a86f12;
+    --amber-soft: #fbf2e3;
+    --red: #ac3a2e;
+    --red-soft: #fbeeec;
+    --grey: #5c6661;
+    --grey-soft: #f0f2f1;
+    --r: 7px;
+    --shadow: 0 1px 2px rgba(30,40,35,.05), 0 8px 24px rgba(30,40,35,.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 400px at 50% -200px, #eef4f0 0%, rgba(238,244,240,0) 70%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Noto Sans SC", -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(247,248,247,.86);
+    backdrop-filter: blur(12px) saturate(150%);
+    border-bottom: 1px solid var(--hair);
+  }
+  .top { display: flex; align-items: center; gap: 14px; padding: 14px 0 12px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--green-soft); color: var(--green);
+    border: 1px solid #d6e6de; font-size: 18px;
+  }
+  .title h1 { margin: 0; font-size: 18px; font-weight: 400; letter-spacing: .5px; }
+  .title p { margin: 0; font-size: 12px; color: var(--sub); }
+  .top .spacer { flex: 1; }
+  .live {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; color: var(--sub);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 11px; background: #fff;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); }
+  .dot.on { background: var(--green); box-shadow: 0 0 0 0 rgba(47,125,92,.5); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(47,125,92,0); } 100% { box-shadow: 0 0 0 0 rgba(47,125,92,0); } }
+  button.refresh {
+    font: inherit; font-size: 13px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 999px; padding: 5px 14px; cursor: pointer;
+  }
+  button.refresh:hover { border-color: #cbd5cf; }
+  button.refresh[disabled] { opacity: .5; cursor: default; }
+
+  main { padding: 22px 0 40px; }
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    box-shadow: var(--shadow);
+    padding: 20px 22px;
+    margin-bottom: 18px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 15px; font-weight: 400; letter-spacing: .4px; display: flex; align-items: baseline; gap: 10px; }
+  .card h2 .sub { font-size: 12px; color: var(--sub); }
+
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; }
+  @media (max-width: 720px) { .hero { grid-template-columns: 1fr; } }
+  .hero .name { font-size: 20px; letter-spacing: .3px; }
+  .hero .meta { color: var(--sub); font-size: 12.5px; margin-top: 4px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid; border-radius: 999px; padding: 2px 11px;
+    font-size: 12.5px; background: #fff;
+  }
+  .pill.run { color: var(--amber); border-color: #ecd9b6; background: var(--amber-soft); }
+  .pill.ok { color: var(--green); border-color: #cfe4da; background: var(--green-soft); }
+  .pill.fail { color: var(--red); border-color: #edcfc9; background: var(--red-soft); }
+  .pill.idle { color: var(--grey); border-color: #dfe3e0; background: var(--grey-soft); }
+
+  .bar { height: 5px; background: var(--hair); border-radius: 3px; overflow: hidden; margin: 16px 0 8px; }
+  .bar > i { display: block; height: 100%; width: 4%; background: var(--green); transition: width .6s cubic-bezier(.4,0,.2,1); }
+  .bar.run > i { background: linear-gradient(90deg, #4ea57f, #2f7d5c); }
+  .bar.fail > i { background: var(--red); }
+
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--hair); border: 1px solid var(--hair); border-radius: var(--r); overflow: hidden; margin-top: 16px; }
+  @media (max-width: 720px) { .facts { grid-template-columns: 1fr; } }
+  .fact { background: #fff; padding: 13px 15px; }
+  .fact .k { font-size: 12px; color: var(--sub); }
+  .fact .v { font-size: 21px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .fact .h { font-size: 11.5px; color: #98a19c; margin-top: 1px; }
+
+  .jobs { display: grid; gap: 10px; margin-top: 4px; }
+  .job { border: 1px solid var(--hair); border-radius: var(--r); padding: 12px 14px; background: #fcfdfc; }
+  .job .head { display: flex; align-items: center; gap: 10px; }
+  .job .nm { font-size: 14px; }
+  .job .dur { margin-left: auto; color: #98a19c; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .steps { margin-top: 10px; display: grid; gap: 5px; border-top: 1px dashed var(--hair); padding-top: 10px; }
+  .step { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #424a46; }
+  .step .ic { width: 15px; text-align: center; color: #a8b1ac; }
+  .step.ok .ic { color: var(--green); }
+  .step.bad .ic { color: var(--red); }
+  .step.now .ic { color: var(--amber); }
+  .step .t { margin-left: auto; color: #9aa3a0; font-variant-numeric: tabular-nums; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; font-weight: 400; color: var(--sub); font-size: 12px; padding: 0 8px 8px; }
+  td { padding: 11px 8px; border-top: 1px solid var(--hair); vertical-align: middle; }
+  td .sm { font-size: 12px; color: #9aa3a0; }
+  .num { font-variant-numeric: tabular-nums; }
+  .dbar { display: inline-block; height: 4px; border-radius: 2px; background: #dfe6e2; vertical-align: middle; }
+
+  .diary { display: grid; gap: 16px; }
+  .entry { border-left: 2px solid #dbe7e1; padding: 2px 0 2px 16px; }
+  .entry .when { font-size: 12px; color: var(--sub); letter-spacing: .3px; }
+  .entry h3 { margin: 3px 0 6px; font-size: 15px; font-weight: 400; }
+  .entry p { margin: 0; font-size: 13.5px; color: #3d4642; white-space: pre-wrap; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 8px; border-radius: 999px; border: 1px solid #d6e6de; color: var(--green); background: var(--green-soft); margin-left: 8px; vertical-align: 1px; }
+
+  .empty { color: var(--sub); font-size: 13.5px; text-align: center; padding: 22px 0; }
+  .note { color: #98a19c; font-size: 12px; margin-top: 10px; }
+  footer { color: #98a19c; font-size: 12px; text-align: center; padding: 0 0 30px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="logo">竹</div>
+    <div class="title">
+      <h1>构建看板</h1>
+      <p>MaoKeDei / ChronLink · 只读</p>
+    </div>
+    <span class="spacer"></span>
+    <span class="live"><span class="dot" id="live-dot"></span><span id="live-text">加载中</span></span>
+    <button class="refresh" id="btn-refresh">刷新</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2>当前构建 <span class="sub" id="now-sub"></span></h2>
+    <div id="now"><div class="empty">正在读取构建状态…</div></div>
+  </section>
+
+  <section class="card">
+    <h2>最近构建 <span class="sub" id="hist-sub"></span></h2>
+    <div id="hist"><div class="empty">暂无记录</div></div>
+  </section>
+
+  <section class="card">
+    <h2>小日记本 <span class="sub">构建与排障记录</span></h2>
+    <div class="diary" id="diary"></div>
+  </section>
+</main>
+
+<footer>数据来自 GitHub REST API 的公开接口，无需登录；进度按 job 完成度与历史耗时估算。</footer>
+
+<script>
+/* ------------------------------------------------------------------
+ * 配置
+ * ------------------------------------------------------------------ */
+const REPO = 'MaoKeDei/ChronLink';
+const API = 'https://api.github.com';
+const REFRESH_MS = 300000; // 公开接口 60 次/小时（按访问者 IP 计），5 分钟一刷更稳
+
+/* 我写下的记录，随页面一起发布 */
+const DIARY = [
+  {
+    when: '2026-12-05 22:40', tag: '构建配置',
+    title: '补丁版不再跑 LTO',
+    body: 'Windows 4 核 runner 上 fat LTO 要 100 分钟以上，thin 也要吃掉一大截。现在按 tag 决定档位：v1.12.1 这类补丁版用 off，v1.12.0、v2.0.0 仍用 thin。代价是首次切档位会全量重编，而且 thin / off 共用同一份 rust-cache key，会互相覆盖。',
+  },
+  {
+    when: '2026-12-05 22:20', tag: '发版链路',
+    title: 'v1.12.0 出包失败的三层原因',
+    body: '第一层是网络：1.21.11 的版本元数据向 launcher-meta.modrinth.com 拉取，国内没有镜像，请求卡住直接吃掉 60 秒启动准备预算。\n第二层是空日志：LogShare 在 0 字节时仍上传，服务端回 400，把真正的启动失败盖住了。\n第三层是仓库自身：state/mod.rs 声明了一个不存在的模块，整个 main 编不过。',
+  },
+  {
+    when: '2026-12-05 22:05', tag: '修复',
+    title: '四处改动，全部进 main',
+    body: '翻译 IP 改多镜像回退；LogShare 空内容跳过；启动准备超时 60 → 180 秒；版本元数据主源失败先走 BMCLAPI 镜像，再兜 Mojang manifest。另外删掉没有文件的模块声明，cargo fmt --all 才重新通过。',
+  },
+  {
+    when: '2026-12-05 22:12', tag: '观察',
+    title: '关于额度',
+    body: '这个仓库是 public，GitHub 托管 runner 对公开仓库不计分钟数。真正值得省的是墙上时间，不是额度。',
+  },
+];
+
+/* ------------------------------------------------------------------
+ * 工具
+ * ------------------------------------------------------------------ */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function dur(ms) {
+  if (!isFinite(ms) || ms < 0) return '—';
+  const s = Math.round(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60);
+  if (h) return h + ' 时 ' + (m % 60) + ' 分';
+  if (m) return m + ' 分 ' + (s % 60) + ' 秒';
+  return s + ' 秒';
+}
+function clock(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso), p = (n) => String(n).padStart(2, '0');
+  return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+const since = (iso) => (iso ? Date.now() - new Date(iso).getTime() : 0);
+function median(arr) {
+  if (!arr.length) return null;
+  const s = arr.slice().sort((a, b) => a - b), m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/* ------------------------------------------------------------------
+ * 数据
+ * ------------------------------------------------------------------ */
+let runs = [], jobs = [], jobsFor = null, err = '', busy = false, quota = '';
+
+async function json(url) {
+  const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+  const left = res.headers.get('x-ratelimit-remaining');
+  if (left != null) quota = left;
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+async function load() {
+  if (busy) return;
+  busy = true;
+  $('btn-refresh').disabled = true;
+  $('live-text').textContent = '刷新中…';
+  try {
+    const data = await json(API + '/repos/' + REPO + '/actions/runs?per_page=20');
+    runs = data.workflow_runs || [];
+    const active = runs.find((r) => r.status === 'in_progress' || r.status === 'queued');
+    if (active && jobsFor !== active.id) {
+      const d = await json(API + '/repos/' + REPO + '/actions/runs/' + active.id + '/jobs?per_page=100');
+      jobs = d.jobs || [];
+      jobsFor = active.id;
+    } else if (!active) {
+      jobs = []; jobsFor = null;
+    }
+    err = '';
+    $('live-dot').className = 'dot' + (active ? ' on' : '');
+  } catch (e) {
+    err = e.message;
+    $('live-dot').className = 'dot';
+  } finally {
+    busy = false;
+    $('btn-refresh').disabled = false;
+    render();
+    setTimeout(load, REFRESH_MS);
+  }
+}
+
+/* ------------------------------------------------------------------
+ * 估算
+ * ------------------------------------------------------------------ */
+function estimate(run) {
+  const history = runs.filter((r) => r.workflow_id === run.workflow_id && r.id !== run.id && r.status === 'completed' && r.run_started_at && r.updated_at).slice(0, 8);
+  const totals = history.map((r) => new Date(r.updated_at) - new Date(r.run_started_at)).filter((n) => n > 60000);
+  const typical = median(totals);
+  const elapsed = since(run.run_started_at || run.created_at);
+  const done = jobs.filter((j) => j.status === 'completed').length;
+  const total = jobs.length;
+  const ratio = total ? done / total : 0;
+  let eta = null;
+  if (typical) {
+    eta = Math.max(0, typical - elapsed);
+    if (ratio > .15) eta = Math.round(eta * .5 + typical * (1 - ratio) * .5);
+  }
+  return { typical, elapsed, eta, done, total, ratio };
+}
+
+function pill(status, conclusion) {
+  if (status === 'in_progress' || status === 'queued') return '<span class="pill run">◐ 运行中</span>';
+  if (conclusion === 'success') return '<span class="pill ok">✓ 成功</span>';
+  if (conclusion === 'failure') return '<span class="pill fail">✕ 失败</span>';
+  if (conclusion === 'cancelled') return '<span class="pill idle">⊘ 取消</span>';
+  return '<span class="pill idle">· ' + esc(conclusion || status || '未知') + '</span>';
+}
+
+/* ------------------------------------------------------------------
+ * 渲染
+ * ------------------------------------------------------------------ */
+function renderNow() {
+  const box = $('now'), sub = $('now-sub');
+  if (err) {
+    sub.textContent = '读取失败';
+    box.innerHTML = '<div class="empty">接口暂时不可用（' + esc(err) + '），公开接口每小时 60 次，稍等再刷新。</div>';
+    return;
+  }
+  const run = runs.find((r) => r.status === 'in_progress' || r.status === 'queued');
+  if (!run) {
+    sub.textContent = '空闲';
+    const last = runs[0];
+    box.innerHTML = '<div class="empty">当前没有正在运行的构建' + (last ? '；最近一次 ' + esc(last.name) + ' ' + pill(last.status, last.conclusion) : '') + '</div>' +
+      (quota ? '<div class="note">接口剩余配额 ' + quota + ' 次</div>' : '');
+    return;
+  }
+  const e = estimate(run);
+  const pct = Math.max(4, Math.round((e.total ? e.done / e.total : 0) * 100));
+  sub.textContent = run.run_number ? '#' + run.run_number : '';
+  let html = '<div class="hero"><div>';
+  html += '<div class="name">' + esc(run.name) + '</div>';
+  html += '<div class="meta">' + pill(run.status, run.conclusion) + ' &nbsp;' + esc(run.display_title || run.head_branch || '') + ' · <span class="mono">' + esc((run.head_sha || '').slice(0, 7)) + '</span></div>';
+  html += '</div><div class="meta" style="text-align:right">已用 ' + dur(e.elapsed) + '<div class="note" style="margin:2px 0 0">' + (run.status === 'queued' ? '排队中' : 'runner 执行中') + '</div></div></div>';
+  html += '<div class="bar run"><i style="width:' + pct + '%"></i></div>';
+  html += '<div class="meta" style="display:flex;justify-content:space-between"><span class="note" style="margin:0">job ' + e.done + ' / ' + (e.total || '?') + '</span><span class="note" style="margin:0">' + pct + '%</span></div>';
+  html += '<div class="facts">';
+  html += '<div class="fact"><div class="k">预计剩余</div><div class="v">' + (e.eta != null ? dur(e.eta) : '估算中') + '</div><div class="h">' + (e.typical ? '同类构建中位 ' + dur(e.typical) : '暂无可参考历史') + '</div></div>';
+  html += '<div class="fact"><div class="k">开始</div><div class="v" style="font-size:17px">' + clock(run.run_started_at || run.created_at) + '</div><div class="h">' + (run.event === 'push' ? '推送触发' : esc(run.event)) + '</div></div>';
+  html += '<div class="fact"><div class="k">接口配额</div><div class="v" style="font-size:17px">' + (quota || '—') + '</div><div class="h">每小时 60 次，5 分钟一刷</div></div>';
+  html += '</div>';
+  if (jobs.length) {
+    html += '<div class="jobs">';
+    jobs.forEach((job) => {
+      const jd = job.started_at ? (job.completed_at ? new Date(job.completed_at) - new Date(job.started_at) : since(job.started_at)) : 0;
+      html += '<div class="job"><div class="head"><span class="nm">' + esc(job.name) + '</span>' + pill(job.status, job.conclusion) + '<span class="dur">' + (job.started_at ? dur(jd) : '排队') + '</span></div>';
+      if (job.steps && job.steps.length) {
+        html += '<div class="steps">';
+        job.steps.forEach((s) => {
+          let cls = '', ic = '○';
+          if (s.status === 'completed') { cls = s.conclusion === 'success' ? 'ok' : 'bad'; ic = s.conclusion === 'success' ? '✓' : '✕'; }
+          else if (s.status === 'in_progress') { cls = 'now'; ic = '◐'; }
+          let t = '';
+          if (s.started_at && s.completed_at) t = dur(new Date(s.completed_at) - new Date(s.started_at));
+          else if (s.started_at && s.status === 'in_progress') t = '进行中 ' + dur(since(s.started_at));
+          html += '<span class="step ' + cls + '"><span class="ic">' + ic + '</span><span>' + esc(s.name) + '</span><span class="t">' + t + '</span></span>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function renderHist() {
+  const box = $('hist'), sub = $('hist-sub');
+  if (!runs.length) { box.innerHTML = '<div class="empty">暂无记录</div>'; return; }
+  const maxDur = Math.max(...runs.map((r) => (r.run_started_at ? (new Date(r.updated_at) - new Date(r.run_started_at)) : 0)), 1);
+  sub.textContent = '最近 ' + runs.length + ' 次';
+  let html = '<table><thead><tr><th>构建</th><th>状态</th><th>耗时</th><th>开始</th></tr></thead><tbody>';
+  runs.forEach((r) => {
+    const d = r.run_started_at ? ((r.updated_at ? new Date(r.updated_at) : new Date()) - new Date(r.run_started_at)) : 0;
+    const w = Math.max(3, Math.round((d / maxDur) * 100));
+    html += '<tr><td>' + esc(r.name) + '<div class="sm">#' + r.run_number + (r.display_title ? ' · ' + esc(r.display_title) : '') + '</div></td>';
+    html += '<td>' + pill(r.status, r.conclusion) + '</td>';
+    html += '<td class="num">' + dur(d) + '<div><span class="dbar" style="width:' + w + '%"></span></div></td>';
+    html += '<td class="num sm">' + clock(r.run_started_at || r.created_at) + '</td></tr>';
+  });
+  html += '</tbody></table>';
+  box.innerHTML = html;
+}
+
+function renderDiary() {
+  $('diary').innerHTML = DIARY
+    .slice()
+    .sort((a, b) => b.when.localeCompare(a.when))
+    .map((e) => '<div class="entry"><div class="when">' + esc(e.when) + (e.tag ? '<span class="tag">' + esc(e.tag) + '</span>' : '') + '</div><h3>' + esc(e.title) + '</h3><p>' + esc(e.body) + '</p></div>')
+    .join('');
+}
+
+function render() {
+  renderNow();
+  renderHist();
+  $('live-text').textContent = err ? '接口异常' : '每 5 分钟自动刷新';
+}
+
+/* ------------------------------------------------------------------
+ * 启动
+ * ------------------------------------------------------------------ */
+$('btn-refresh').addEventListener('click', () => { if (!busy) load(); });
+renderDiary();
+load();
+</script>
+</body>
+</html>
