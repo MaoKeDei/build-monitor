@@ -240,7 +240,10 @@ function clock(iso){ if(!iso) return '—'; const d=new Date(iso),p=n=>String(n)
 const since = (iso) => (iso ? Date.now() - new Date(iso).getTime() : 0);
 function median(a){ if(!a.length) return null; const s=a.slice().sort((x,y)=>x-y),m=Math.floor(s.length/2); return s.length%2?s[m]:(s[m-1]+s[m])/2; }
 
-let runs=[], jobs=[], jobsFor=null, err='', busy=false, quota='';
+let runs=[], jobs=[], jobsFor=null, err='', busy=false, quota='', staleAt=0;
+const CACHE_KEY='chronlink-build-monitor-runs-v1';
+function readCache(){ try{ const o=JSON.parse(localStorage.getItem(CACHE_KEY)||'null'); if(o&&o.runs&&o.runs.length) return o; }catch(e){} return null; }
+function writeCache(){ try{ localStorage.setItem(CACHE_KEY, JSON.stringify({t:Date.now(), runs: runs.slice(0,12)})); }catch(e){} }
 
 async function json(url){
   const res = await fetch(url,{headers:{Accept:'application/vnd.github+json'}});
@@ -259,8 +262,11 @@ async function load(){
       const jd = await json(API+'/repos/'+REPO+'/actions/runs/'+active.id+'/jobs?per_page=100');
       jobs = jd.jobs || []; jobsFor = active.id;
     } else if(!active){ jobs=[]; jobsFor=null; }
-    err=''; $('live-dot').className='dot'+(active?' on':'');
-  }catch(e){ err=e.message; $('live-dot').className='dot'; }
+    err=''; staleAt=0; writeCache(); $('live-dot').className='dot'+(active?' on':'');
+  }catch(e){
+    err=e.message; $('live-dot').className='dot';
+    const c=readCache(); if(c){ runs=c.runs; staleAt=c.t; }
+  }
   finally{ busy=false; $('btn-refresh').disabled=false; render(); setTimeout(load, REFRESH_MS); }
 }
 
@@ -286,10 +292,11 @@ function pill(status,conclusion){
 
 function renderNow(){
   const box=$('now'), sub=$('now-sub');
-  if(err){ sub.textContent='读取失败';
+  if(err && !staleAt){ sub.textContent='读取失败';
     const msg = /40[13]|429/.test(err) ? 'GitHub 公开接口限流了（每分钟/每小时有额度），稍后会自动重试。' : '接口暂时不可用（'+esc(err)+'），稍后会自动重试。';
     const last = runs[0];
     box.innerHTML='<div class="empty">'+msg+(last?'<br>最近一次 '+esc(last.name)+' '+pill(last.status,last.conclusion):'')+'</div>'; return; }
+  if(staleAt) sub.textContent='缓存 '+clock(new Date(staleAt).toISOString());
   const run = runs.find(r=>r.status==='in_progress'||r.status==='queued');
   if(!run){
     sub.textContent='空闲'; const last=runs[0];
@@ -358,7 +365,7 @@ function renderDiary(){
 
 function render(){
   renderNow(); renderHist();
-  $('live-text').textContent = err ? '接口异常' : '每 5 分钟自动刷新';
+  $('live-text').textContent = err ? (staleAt?'显示缓存':'接口异常') : '每 5 分钟自动刷新';
 }
 
 $('btn-refresh').addEventListener('click',()=>{ if(!busy) load(); });
